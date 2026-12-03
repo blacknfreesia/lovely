@@ -217,7 +217,7 @@
               <div class="field-row">
                 <label class="field">
                   <span class="field-label">날짜</span>
-                  <input id="memory-date" name="taken_on" type="date">
+                  <input id="memory-date" name="taken_on" type="date" min="1900-01-01" max="2100-12-31">
                 </label>
                 <label class="field">
                   <span class="field-label">한 줄 기록</span>
@@ -273,11 +273,11 @@
               <div class="field-row field-row-even">
                 <label class="field">
                   <span class="field-label">시작일</span>
-                  <input id="project-start" name="period_start" type="date">
+                  <input id="project-start" name="period_start" type="date" min="1900-01-01" max="2100-12-31">
                 </label>
                 <label class="field">
                   <span class="field-label">종료일</span>
-                  <input id="project-end" name="period_end" type="date">
+                  <input id="project-end" name="period_end" type="date" min="1900-01-01" max="2100-12-31">
                 </label>
               </div>
               <div class="form-foot">

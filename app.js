@@ -138,9 +138,17 @@
   function toDate(value) {
     if (!value) return null;
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
-    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-    var d = new Date(value);
-    return isNaN(d.getTime()) ? null : d;
+    var d;
+    if (m) {
+      d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    } else {
+      d = new Date(value);
+      if (isNaN(d.getTime())) return null;
+    }
+    var year = d.getFullYear();
+    /* 1900~2100 밖의 날짜는 오타로 보고 버립니다. (예: 연도 칸에 202611) */
+    if (!isFinite(year) || year < 1900 || year > 2100) return null;
+    return d;
   }
 
   function formatDate(value) {
@@ -1034,6 +1042,10 @@
     } else {
       input = document.createElement('input');
       input.type = field.type || 'text';
+      if (input.type === 'date') {
+        input.min = '1900-01-01';
+        input.max = '2100-12-31';
+      }
     }
     input.name = field.name;
     input.id = 'modal-field-' + field.name;
