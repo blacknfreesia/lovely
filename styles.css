@@ -1485,3 +1485,536 @@ html[data-theme="dark"] .toast {
     scroll-behavior: auto !important;
   }
 }
+
+/* =========================================================
+   비밀 공간 · 서브 탭 (비밀 피드 / 추억 앨범 / 프로젝트 · 연습실)
+   ========================================================= */
+
+.sub-tabs {
+  display: flex;
+  gap: 5px;
+  margin: 0 0 18px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sub-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sub-tab {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sub-tab:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.sub-tab.is-active {
+  background: var(--surface);
+  color: var(--rose);
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-theme="dark"] .sub-tab.is-active {
+  color: var(--rose-strong);
+}
+
+.subpanel {
+  animation: panel-in 0.3s ease both;
+  outline: none;
+}
+
+/* ───────────── 추억 앨범 ───────────── */
+input[type="file"] {
+  padding: 9px 12px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 7px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: var(--rose-wash);
+  color: var(--rose);
+}
+
+.memory-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+
+.memory-preview img {
+  width: 112px;
+  height: 84px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--surface-3);
+}
+
+.memory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.memory-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  animation: rise 0.3s ease both;
+}
+
+.memory-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 0;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.memory-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.32s ease;
+}
+
+.memory-card:hover .memory-thumb img,
+.memory-card:focus-within .memory-thumb img {
+  transform: scale(1.045);
+}
+
+.memory-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px 12px;
+}
+
+.memory-date {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--rose);
+  font-variant-numeric: tabular-nums;
+}
+
+.memory-caption {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.memory-by {
+  font-size: 10.5px;
+  color: var(--ink-faint);
+}
+
+.memory-by:empty {
+  display: none;
+}
+
+.memory-del {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+  background: rgba(40, 20, 28, 0.55);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.8;
+  transition: background 0.18s ease, opacity 0.18s ease, transform 0.15s ease;
+}
+
+.memory-del:hover {
+  background: rgba(176, 58, 58, 0.92);
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.memory-card.is-broken .memory-thumb {
+  display: grid;
+  place-items: center;
+  color: var(--ink-faint);
+  font-size: 11.5px;
+}
+
+.memory-card.is-broken .memory-thumb::before {
+  content: "사진을 불러오지 못했어요";
+}
+
+/* ───────────── 사진 크게 보기 ───────────── */
+.viewer {
+  width: min(960px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.viewer::backdrop {
+  background: rgba(20, 10, 14, 0.74);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.viewer-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+#viewer-img {
+  display: block;
+  width: 100%;
+  max-height: calc(100vh - 150px);
+  object-fit: contain;
+  background: #120b0f;
+}
+
+.viewer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.viewer-caption {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.viewer-caption:empty {
+  display: none;
+}
+
+/* ───────────── 프로젝트 · 연습실 ───────────── */
+.field-row-even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.project-progress {
+  height: 8px;
+  margin: 0 2px 12px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.project-progress span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--rose-light), var(--rose));
+  transition: width 0.35s ease;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 2px 12px;
+}
+
+.chip {
+  min-height: 34px;
+  padding: 6px 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.chip:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.chip.is-active {
+  background: var(--rose-wash);
+  border-color: var(--rose-soft);
+  color: var(--rose);
+}
+
+.project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.project-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  animation: rise 0.3s ease both;
+}
+
+.project-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+}
+
+.project-check input {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--rose-light);
+  border-radius: 8px;
+  background: var(--field);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.project-check input:hover {
+  border-color: var(--rose);
+}
+
+.project-check input:checked {
+  background: var(--rose);
+  border-color: var(--rose);
+}
+
+.project-check input:checked::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.project-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.project-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.project-item.is-done .project-name {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--rose-soft);
+}
+
+.project-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.project-cat {
+  display: inline-flex;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--rose-wash);
+  color: var(--rose);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.project-period {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.project-del {
+  flex: none;
+  margin-top: 4px;
+  opacity: 0.6;
+}
+
+.project-item:hover .project-del,
+.project-item:focus-within .project-del {
+  opacity: 1;
+}
+
+/* ───────────── 연습 영상 링크 ───────────── */
+.practice-card {
+  margin-top: 26px;
+}
+
+.link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.link-item.is-broken {
+  border-style: dashed;
+}
+
+.link-icon {
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.link-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.link-title {
+  font-size: 13.8px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.link-title[href]:hover {
+  color: var(--rose);
+  text-decoration: underline;
+}
+
+.link-title:not([href]) {
+  color: var(--ink-faint);
+}
+
+.link-host {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+@media (max-width: 520px) {
+  .sub-tab {
+    gap: 4px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+  }
+
+  .memory-grid {
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 9px;
+  }
+
+  .memory-preview img {
+    width: 88px;
+    height: 68px;
+  }
+
+  .field-row-even {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #viewer-img {
+    max-height: 70vh;
+  }
+
+  .viewer-foot {
+    padding: 10px 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .memory-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

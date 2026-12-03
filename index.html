@@ -111,7 +111,7 @@
       <div id="secret-lock" class="lock card">
         <div class="lock-icon" aria-hidden="true">🔒</div>
         <h2 class="lock-title">비밀 공간</h2>
-        <p class="lock-desc">초대된 두 사람만 들어올 수 있는 공간이에요. 로그인하면 우리만의 기록과 기념일이 보여요.</p>
+        <p class="lock-desc">초대된 두 사람만 들어올 수 있는 공간이에요. 로그인하면 우리만의 기록과 기념일, 사진, 프로젝트가 보여요.</p>
         <p id="demo-login-note" class="note" hidden>
           미리보기 모드에서는 아무 이메일과 4자리 이상 비밀번호로 들어올 수 있어요. 입력한 내용은 이 브라우저에만 저장돼요.
         </p>
@@ -138,53 +138,196 @@
           <button id="logout" class="btn btn-ghost btn-sm" type="button">로그아웃</button>
         </div>
 
-        <section class="dday" aria-labelledby="dday-title">
-          <div class="dday-glow" aria-hidden="true"></div>
-          <div class="dday-main">
-            <p class="dday-eyebrow" id="dday-title">우리의 첫날</p>
-            <p class="dday-number"><span id="dday-days">—</span><span class="dday-unit">일째</span></p>
-            <p class="dday-sub" id="dday-sub">시작일을 설정하면 함께한 날을 세어 드려요.</p>
+        <nav class="sub-tabs" role="tablist" aria-label="비밀 공간 안의 공간">
+          <button id="subtab-feed" class="sub-tab is-active" role="tab" aria-selected="true"
+                  aria-controls="subpanel-feed" data-subtab="feed" type="button">
+            <span aria-hidden="true">💌</span><span>비밀 피드</span>
+          </button>
+          <button id="subtab-album" class="sub-tab" role="tab" aria-selected="false"
+                  aria-controls="subpanel-album" data-subtab="album" type="button">
+            <span aria-hidden="true">📸</span><span>추억 앨범</span>
+          </button>
+          <button id="subtab-projects" class="sub-tab" role="tab" aria-selected="false"
+                  aria-controls="subpanel-projects" data-subtab="projects" type="button">
+            <span aria-hidden="true">💃</span><span>프로젝트 · 연습실</span>
+          </button>
+        </nav>
+
+        <!-- ── 비밀 공간 · 1. 비밀 피드 ── -->
+        <section id="subpanel-feed" class="subpanel" role="tabpanel" aria-labelledby="subtab-feed" tabindex="0">
+          <section class="dday" aria-labelledby="dday-title">
+            <div class="dday-glow" aria-hidden="true"></div>
+            <div class="dday-main">
+              <p class="dday-eyebrow" id="dday-title">우리의 첫날</p>
+              <p class="dday-number"><span id="dday-days">—</span><span class="dday-unit">일째</span></p>
+              <p class="dday-sub" id="dday-sub">시작일을 설정하면 함께한 날을 세어 드려요.</p>
+            </div>
+            <div class="dday-side">
+              <p class="dday-next-label">다음 기념일</p>
+              <p class="dday-next" id="dday-next">—</p>
+              <button id="dday-edit" class="btn btn-soft btn-sm" type="button">설정</button>
+            </div>
+          </section>
+
+          <article class="card compose">
+            <h3 class="card-title"><span aria-hidden="true">🔒</span> 우리의 기록</h3>
+            <form id="secret-form" class="form" novalidate>
+              <fieldset class="seg" aria-label="글 종류">
+                <legend class="sr-only">글 종류</legend>
+                <label class="seg-item">
+                  <input type="radio" name="kind" value="letter" checked>
+                  <span><span aria-hidden="true">💌</span> 글</span>
+                </label>
+                <label class="seg-item">
+                  <input type="radio" name="kind" value="note">
+                  <span><span aria-hidden="true">📝</span> 쪽지</span>
+                </label>
+              </fieldset>
+              <label class="field">
+                <span class="field-label">내용</span>
+                <textarea id="secret-text" name="content" rows="4" maxlength="4000" required
+                          placeholder="여기서만 할 수 있는 이야기를 적어 보세요"></textarea>
+              </label>
+              <div class="form-foot">
+                <span class="counter" id="secret-counter">0 / 4000</span>
+                <button class="btn btn-primary" type="submit">남기기</button>
+              </div>
+              <p id="secret-error" class="form-error" role="alert" hidden></p>
+            </form>
+          </article>
+
+          <div class="feed-head">
+            <h3 class="feed-title"><span aria-hidden="true">🕊️</span> 둘만의 피드</h3>
           </div>
-          <div class="dday-side">
-            <p class="dday-next-label">다음 기념일</p>
-            <p class="dday-next" id="dday-next">—</p>
-            <button id="dday-edit" class="btn btn-soft btn-sm" type="button">설정</button>
-          </div>
+          <p id="secret-status" class="status" role="status" hidden></p>
+          <div id="secret-list" class="secret-list" aria-live="polite"></div>
+          <p id="secret-empty" class="empty" hidden>아직 기록이 없어요. 첫 이야기를 남겨 보세요.</p>
         </section>
 
-        <article class="card compose">
-          <h3 class="card-title"><span aria-hidden="true">🔒</span> 우리의 기록</h3>
-          <form id="secret-form" class="form" novalidate>
-            <fieldset class="seg" aria-label="글 종류">
-              <legend class="sr-only">글 종류</legend>
-              <label class="seg-item">
-                <input type="radio" name="kind" value="letter" checked>
-                <span><span aria-hidden="true">💌</span> 글</span>
+        <!-- ── 비밀 공간 · 2. 추억 앨범 ── -->
+        <section id="subpanel-album" class="subpanel" role="tabpanel" aria-labelledby="subtab-album" tabindex="0" hidden>
+          <article class="card compose">
+            <h3 class="card-title"><span aria-hidden="true">📸</span> 사진 한 장 담기</h3>
+            <form id="memory-form" class="form" novalidate>
+              <label class="field">
+                <span class="field-label">사진</span>
+                <input id="memory-file" name="photo" type="file" accept="image/*">
+                <span class="field-hint">JPG · PNG 등 이미지 파일, 15MB까지. 올릴 때 자동으로 줄여서 저장해요.</span>
               </label>
-              <label class="seg-item">
-                <input type="radio" name="kind" value="note">
-                <span><span aria-hidden="true">📝</span> 쪽지</span>
-              </label>
-            </fieldset>
-            <label class="field">
-              <span class="field-label">내용</span>
-              <textarea id="secret-text" name="content" rows="4" maxlength="4000" required
-                        placeholder="여기서만 할 수 있는 이야기를 적어 보세요"></textarea>
-            </label>
-            <div class="form-foot">
-              <span class="counter" id="secret-counter">0 / 4000</span>
-              <button class="btn btn-primary" type="submit">남기기</button>
-            </div>
-            <p id="secret-error" class="form-error" role="alert" hidden></p>
-          </form>
-        </article>
+              <div class="field-row">
+                <label class="field">
+                  <span class="field-label">날짜</span>
+                  <input id="memory-date" name="taken_on" type="date">
+                </label>
+                <label class="field">
+                  <span class="field-label">한 줄 기록</span>
+                  <input id="memory-caption" name="caption" type="text" maxlength="120"
+                         placeholder="예: 첫 연습실에서">
+                </label>
+              </div>
+              <div id="memory-preview" class="memory-preview" hidden>
+                <img id="memory-preview-img" alt="올릴 사진 미리보기">
+                <button id="memory-clear" class="btn btn-ghost btn-sm" type="button">사진 빼기</button>
+              </div>
+              <div class="form-foot">
+                <span class="counter" id="memory-counter">0 / 120</span>
+                <button class="btn btn-primary" type="submit">앨범에 담기</button>
+              </div>
+              <p id="memory-error" class="form-error" role="alert" hidden></p>
+            </form>
+          </article>
 
-        <div class="feed-head">
-          <h3 class="feed-title"><span aria-hidden="true">🕊️</span> 둘만의 피드</h3>
-        </div>
-        <p id="secret-status" class="status" role="status" hidden></p>
-        <div id="secret-list" class="secret-list" aria-live="polite"></div>
-        <p id="secret-empty" class="empty" hidden>아직 기록이 없어요. 첫 이야기를 남겨 보세요.</p>
+          <div class="feed-head">
+            <h3 class="feed-title"><span aria-hidden="true">🖼️</span> 우리의 사진첩</h3>
+            <span id="memory-count" class="counter"></span>
+          </div>
+          <p id="memory-status" class="status" role="status" hidden></p>
+          <div id="memory-grid" class="memory-grid" aria-live="polite"></div>
+          <p id="memory-empty" class="empty" hidden>아직 사진이 없어요. 첫 장을 담아 보세요.</p>
+        </section>
+
+        <!-- ── 비밀 공간 · 3. 프로젝트 · 연습실 ── -->
+        <section id="subpanel-projects" class="subpanel" role="tabpanel" aria-labelledby="subtab-projects" tabindex="0" hidden>
+          <article class="card compose">
+            <h3 class="card-title"><span aria-hidden="true">💃</span> 프로젝트 추가</h3>
+            <form id="project-form" class="form" novalidate>
+              <div class="field-row field-row-even">
+                <label class="field">
+                  <span class="field-label">분류</span>
+                  <input id="project-category" name="category" type="text" maxlength="20"
+                         list="project-categories" placeholder="예: 공연">
+                  <datalist id="project-categories">
+                    <option value="공연"></option>
+                    <option value="연습"></option>
+                    <option value="안무"></option>
+                    <option value="촬영"></option>
+                    <option value="기타"></option>
+                  </datalist>
+                </label>
+                <label class="field">
+                  <span class="field-label">제목</span>
+                  <input id="project-title" name="title" type="text" maxlength="80" required
+                         placeholder="예: 겨울 공연 준비">
+                </label>
+              </div>
+              <div class="field-row field-row-even">
+                <label class="field">
+                  <span class="field-label">시작일</span>
+                  <input id="project-start" name="period_start" type="date">
+                </label>
+                <label class="field">
+                  <span class="field-label">종료일</span>
+                  <input id="project-end" name="period_end" type="date">
+                </label>
+              </div>
+              <div class="form-foot">
+                <span class="counter">완료는 목록에서 체크하면 돼요</span>
+                <button class="btn btn-primary" type="submit">프로젝트 추가</button>
+              </div>
+              <p id="project-error" class="form-error" role="alert" hidden></p>
+            </form>
+          </article>
+
+          <div class="feed-head">
+            <h3 class="feed-title"><span aria-hidden="true">📋</span> 진행 현황</h3>
+            <span id="project-summary" class="counter"></span>
+          </div>
+          <div class="project-progress" aria-hidden="true"><span id="project-progress-bar"></span></div>
+          <div class="chips" role="group" aria-label="프로젝트 보기">
+            <button class="chip is-active" data-filter="all" type="button" aria-pressed="true">전체</button>
+            <button class="chip" data-filter="todo" type="button" aria-pressed="false">진행 중</button>
+            <button class="chip" data-filter="done" type="button" aria-pressed="false">완료</button>
+          </div>
+          <p id="project-status" class="status" role="status" hidden></p>
+          <ul id="project-list" class="project-list" aria-live="polite"></ul>
+          <p id="project-empty" class="empty" hidden>아직 프로젝트가 없어요. 첫 프로젝트를 추가해 보세요.</p>
+
+          <article class="card compose practice-card">
+            <h3 class="card-title"><span aria-hidden="true">🎥</span> 연습 영상 링크</h3>
+            <form id="link-form" class="form" novalidate>
+              <div class="field-row field-row-even">
+                <label class="field">
+                  <span class="field-label">제목</span>
+                  <input id="link-title" name="title" type="text" maxlength="80" required
+                         placeholder="예: 1절 동선 연습">
+                </label>
+                <label class="field">
+                  <span class="field-label">주소</span>
+                  <input id="link-url" name="url" type="url" maxlength="500" required
+                         inputmode="url" placeholder="https://youtu.be/...">
+                </label>
+              </div>
+              <div class="form-foot">
+                <span class="counter">http · https 주소만 열려요</span>
+                <button class="btn btn-primary" type="submit">링크 추가</button>
+              </div>
+              <p id="link-error" class="form-error" role="alert" hidden></p>
+            </form>
+            <p id="link-status" class="status" role="status" hidden></p>
+            <ul id="link-list" class="link-list" aria-live="polite"></ul>
+            <p id="link-empty" class="empty" hidden>아직 영상 링크가 없어요. 연습 영상을 모아 보세요.</p>
+          </article>
+        </section>
       </div>
     </section>
   </main>
@@ -202,6 +345,16 @@
       <div class="modal-actions">
         <button id="modal-cancel" class="btn btn-ghost" type="button">취소</button>
         <button id="modal-ok" class="btn btn-primary" type="button">확인</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="viewer" class="viewer" aria-labelledby="viewer-caption">
+    <div class="viewer-inner">
+      <img id="viewer-img" alt="">
+      <div class="viewer-foot">
+        <p id="viewer-caption" class="viewer-caption"></p>
+        <button id="viewer-close" class="btn btn-ghost btn-sm" type="button">닫기</button>
       </div>
     </div>
   </dialog>
@@ -277,6 +430,48 @@
       </header>
       <p class="secret-body" data-role="body"></p>
     </article>
+  </template>
+
+  <template id="tpl-memory">
+    <figure class="memory-card">
+      <button class="memory-thumb" data-action="open" type="button" aria-label="사진 크게 보기">
+        <img data-role="img" alt="" loading="lazy">
+      </button>
+      <figcaption class="memory-meta">
+        <p class="memory-date" data-role="date"></p>
+        <p class="memory-caption" data-role="caption"></p>
+        <p class="memory-by" data-role="by"></p>
+      </figcaption>
+      <button class="memory-del" data-action="delete" type="button" aria-label="사진 지우기">✕</button>
+    </figure>
+  </template>
+
+  <template id="tpl-project">
+    <li class="project-item">
+      <label class="project-check">
+        <input type="checkbox" data-role="done">
+        <span class="sr-only">완료 표시</span>
+      </label>
+      <div class="project-main">
+        <p class="project-name" data-role="title"></p>
+        <p class="project-meta">
+          <span class="project-cat" data-role="category" hidden></span>
+          <span class="project-period" data-role="period"></span>
+        </p>
+      </div>
+      <button class="link-btn project-del" data-action="delete-project" type="button">삭제</button>
+    </li>
+  </template>
+
+  <template id="tpl-link">
+    <li class="link-item">
+      <span class="link-icon" aria-hidden="true">🔗</span>
+      <span class="link-main">
+        <a class="link-title" data-role="link" target="_blank" rel="noopener noreferrer"></a>
+        <span class="link-host" data-role="host"></span>
+      </span>
+      <button class="link-btn" data-action="delete-link" type="button">삭제</button>
+    </li>
   </template>
 
   <script src="config.js"></script>

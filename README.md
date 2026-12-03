@@ -49,6 +49,7 @@
 2. `supabase-schema.sql` 파일 내용 **전체**를 붙여 넣고 **Run**.
 3. `Success. No rows returned`가 나오면 완료입니다.
    - 여러 번 실행해도 안전하게 작성되어 있습니다.
+   - 이 스키마는 비밀 공간의 새 메뉴용 테이블(`lovely_memories`, `lovely_projects`, `lovely_practice_links`)과 **비공개 사진 버킷 `lovely-memories`** 도 함께 만듭니다. 이미 Supabase를 쓰고 있다면 이 파일을 다시 한 번 실행하기만 하면 됩니다.
 
 ### 3-3. 둘만의 계정 만들기
 
@@ -156,10 +157,26 @@ window.LOVELY_CONFIG = {
 
 - Supabase Auth 이메일/비밀번호 로그인
 - 로그인 전에는 **잠금 화면만** 보이고, 비밀 데이터는 클라이언트에 하드코딩되어 있지 않습니다
+- 로그인하면 **세 개의 서브 탭**이 보입니다: `💌 비밀 피드` / `📸 추억 앨범` / `💃 프로젝트 · 연습실`
 - 둘만의 글(💌)과 쪽지(📝) 작성 · 수정 · 삭제 (자기 글만)
 - **기념일 / D-day 위젯**: 이름과 시작일을 설정하면 `N일째`, 다음 기념일(`100일 · D-12`)을 계산
 - RLS로 `lovely_allowed_users`에 등록된 이메일만 조회·작성 가능
 - 기념일 설정은 두 사람 모두 바꿀 수 있습니다
+
+#### 📸 추억 앨범
+
+- 사진 파일을 골라 **날짜 + 한 줄 기록**을 붙여 담습니다 (카드 그리드 갤러리)
+- 사진은 올릴 때 브라우저에서 자동으로 줄여 저장합니다 (긴 변 1600px, JPEG, 최대 15MB 입력)
+- 카드를 누르면 **크게 보기**가 열리고, ✕로 지울 수 있습니다
+- 실제 서비스에서는 사진이 **비공개 Storage 버킷 `lovely-memories`** 에 저장되고, 화면에는 1시간짜리 **서명 URL**만 쓰입니다
+- 미리보기(데모) 모드에서는 사진이 이 브라우저의 `localStorage`에만 들어갑니다
+
+#### 💃 프로젝트 · 연습실
+
+- 프로젝트: 분류(공연·연습·안무 등) · 제목 · 기간(시작/종료)을 넣어 추가하고, 체크박스로 완료를 표시합니다
+- 목록은 진행 중이 위, 완료가 아래로 정렬되고, **전체 / 진행 중 / 완료**로 걸러 볼 수 있으며 위에 진행률 막대가 보입니다
+- 연습 영상 링크: 제목 + 주소를 모아 두고 누르면 새 창에서 엽니다
+- 링크는 **`http:` / `https:` 주소만** 열립니다. 그 밖의 주소(`javascript:` 등)는 추가 단계에서 거부되고, 이미 들어 있는 값도 링크 없이 표시됩니다
 
 ### 디자인
 
@@ -175,6 +192,8 @@ window.LOVELY_CONFIG = {
 - **anon 키는 공개 키입니다.** `config.js`에 넣고 GitHub에 올려도 됩니다. 절대 넣으면 안 되는 것은 **`service_role` 키**입니다.
 - 공개 게시판의 4자리 비밀번호는 **가벼운 장치**입니다. 10,000가지 경우의 수뿐이라 마음먹고 대입하면 뚫릴 수 있습니다. 이름·연락처·주소 같은 민감한 정보는 쓰지 마세요.
 - 진짜 비밀 이야기는 **비밀 공간**에 쓰세요. 이곳은 Supabase Auth + RLS로 보호됩니다.
+- **추억 앨범 사진은 비공개 버킷(`lovely-memories`)에 두고 서명 URL로만 보여 줍니다.** 이 버킷을 Public으로 바꾸면 사진 주소를 아는 사람은 누구나 볼 수 있게 됩니다.
+- 사이트 코드에는 개인 일정 · 프로젝트 원문 · 사진이 들어 있지 않습니다. 모두 로그인한 뒤 DB와 Storage에서 불러옵니다.
 - 공개 게시판 테이블은 RLS와 권한 회수로 직접 접근을 막고, 검증된 RPC로만 읽고 씁니다. 비밀번호 해시는 어떤 응답에도 나오지 않습니다.
 - 스팸·도배가 걱정되면 Supabase의 **Rate Limits** 또는 별도 CAPTCHA를 추가할 수 있습니다. (기본 제공 범위에는 없습니다.)
 - 백업: Supabase 무료 플랜은 자동 백업이 제한적입니다. 중요한 기록은 주기적으로 내보내 두세요. (SQL Editor에서 `select * from ...` 결과를 CSV로 저장)
@@ -201,6 +220,10 @@ window.LOVELY_CONFIG = {
 | 로그인은 되는데 비밀 공간이 비어 있음 | 허용 명단 이메일과 로그인 이메일의 철자가 같은지 확인하세요. |
 | `Invalid API key` / `Invalid supabaseUrl` | `config.js`의 주소와 anon 키를 다시 복사하세요. |
 | 배너가 계속 보임 | `config.js`의 두 값이 비어 있거나, CDN을 불러오지 못한 경우입니다. 새로고침하거나 네트워크를 확인하세요. |
+| 사진을 올리면 `Bucket not found` | `supabase-schema.sql`을 다시 실행해 `lovely-memories` 버킷을 만드세요. (Storage → Buckets에서 직접 만들어도 됩니다. 이름 `lovely-memories`, **Public 끄기**) |
+| 사진을 올리면 `new row violates row-level security policy` | 로그인한 이메일이 `lovely_allowed_users`에 있는지 확인하세요. |
+| 미리보기 모드에서 사진을 담으면 저장 공간이 가득 찼다고 나옴 | 데모는 브라우저 저장소를 씁니다. 배너의 **데모 비우기**로 정리하거나 Supabase를 연결하세요. |
+| 예전에 넣은 영상 링크가 열리지 않음 | `http`/`https`가 아닌 주소는 열리지 않습니다. 삭제하고 올바른 주소로 다시 추가하세요. |
 | 데모 데이터를 지우고 싶음 | 안내 배너의 **데모 비우기** 또는 브라우저 개발자도구 → Application → Local Storage에서 `lovely.demo.v1` 삭제. |
 | 글꼴이 다르게 보임 | Google Fonts(고운바탕)를 불러오지 못하면 시스템 글꼴로 대체됩니다. 오프라인에서도 동작합니다. |
 
@@ -214,7 +237,9 @@ window.LOVELY_CONFIG = {
   - `lovely_create_post`, `lovely_update_post`, `lovely_delete_post`
   - `lovely_list_posts`, `lovely_list_comments`, `lovely_create_comment`, `lovely_delete_comment`
   - `lovely_toggle_like`
-- 비밀 공간은 테이블 + RLS (`lovely_secret_posts`, `lovely_settings`, `lovely_is_allowed()`)
+- 비밀 공간은 테이블 + RLS (`lovely_secret_posts`, `lovely_settings`, `lovely_memories`, `lovely_projects`, `lovely_practice_links`, `lovely_is_allowed()`)와 Storage 버킷 `lovely-memories`
+- 사진은 캔버스로 줄여 JPEG로 올리고, DB에는 파일 경로만 둡니다. 화면에는 `createSignedUrls`로 만든 서명 URL만 넣습니다.
+- 영상 링크는 `new URL()`로 파싱해 `http:`/`https:`만 통과시키고, `createElement('a')` + `textContent`로 그립니다.
 - 모든 사용자 입력은 DOM에 넣을 때 `textContent`만 사용하며, `innerHTML`은 코드 전체에서 쓰지 않습니다.
 
 즐겁게 쓰세요. ♥

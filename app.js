@@ -27,6 +27,19 @@
   var PAGE_SIZE = 30;
   var MAX_CONTENT = 2000;
   var MAX_SECRET = 4000;
+  var MAX_CAPTION = 120;
+  var MAX_PROJECT_TITLE = 80;
+  var MAX_PROJECT_CATEGORY = 20;
+  var MAX_LINK_TITLE = 80;
+  var MAX_LINK_URL = 500;
+
+  /* 추억 앨범 사진: Supabase Storage 버킷(비공개)과 업로드 전 압축 설정 */
+  var IMAGE_BUCKET = 'lovely-memories';
+  var IMAGE_INPUT_LIMIT = 15 * 1024 * 1024;
+  var IMAGE_MAX_EDGE = 1600;
+  var IMAGE_QUALITY = 0.82;
+  var DEMO_IMAGE_MAX_EDGE = 1200;
+  var DEMO_IMAGE_QUALITY = 0.7;
 
   var state = {
     usingDemo: !LIVE,
@@ -34,12 +47,18 @@
     sb: null,
     session: null,
     tab: 'talk',
+    subtab: 'feed',
+    projectFilter: 'all',
     posts: [],
     postEls: {},
     offset: 0,
     hasMore: true,
     loadingPosts: false,
-    secret: { items: [], settings: null },
+    loadingMemories: false,
+    loadingProjects: false,
+    loadingLinks: false,
+    pendingImage: null,
+    secret: { items: [], settings: null, memories: [], projects: [], links: [] },
     eventsBound: false,
   };
 
@@ -223,6 +242,9 @@
     if (!data.likes || typeof data.likes !== 'object') data.likes = {};
     if (!data.secret || typeof data.secret !== 'object') data.secret = {};
     if (!Array.isArray(data.secret.items)) data.secret.items = [];
+    if (!Array.isArray(data.secret.memories)) data.secret.memories = [];
+    if (!Array.isArray(data.secret.projects)) data.secret.projects = [];
+    if (!Array.isArray(data.secret.links)) data.secret.links = [];
     if (!data.secret.settings || typeof data.secret.settings !== 'object') {
       data.secret.settings = defaultSettings();
     }
@@ -234,6 +256,10 @@
     try {
       localStorage.setItem(DEMO_KEY, JSON.stringify(data));
     } catch (e) {
+      var full = e && /quota/i.test(String(e.name || '') + ' ' + String(e.message || ''));
+      if (full) {
+        throw new Error('미리보기 모드의 브라우저 저장 공간이 가득 찼어요. 사진을 줄이거나 위쪽 배너의 "데모 비우기"로 정리한 뒤 다시 시도해 주세요.');
+      }
       throw new Error('브라우저 저장 공간을 쓸 수 없어요. 시크릿 모드를 끄거나 저장 공간을 확인해 주세요.');
     }
   }
@@ -417,6 +443,147 @@
       if (!item) return false;
       if (!state.session || item.author_id !== state.session.user.id) return false;
       data.secret.items = data.secret.items.filter(function (x) { return x.id !== id; });
+      demoWrite(data);
+      return true;
+    },
+
+    /* ── 추억 앨범 ── */
+
+    listMemories: async function () {
+      var data = demoRead();
+      return data.secret.memories.slice().sort(function (a, b) {
+        var da = String(a.taken_on || '');
+        var db = String(b.taken_on || '');
+        if (da !== db) return da < db ? 1 : -1;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }).map(function (m) {
+        return {
+          id: m.id,
+          author_id: m.author_id,
+          author_name: m.author_name,
+          src: m.image_data || '',
+          storage_path: '',
+          taken_on: m.taken_on || '',
+          caption: m.caption || '',
+          created_at: m.created_at,
+        };
+      });
+    },
+
+    createMemory: async function (input) {
+      if (!state.session || !state.session.user) throw new Error('로그인이 필요해요.');
+      if (!input.dataUrl) throw new Error('사진을 준비하지 못했어요.');
+      var data = demoRead();
+      data.secret.memories.push({
+        id: newId(),
+        author_id: state.session.user.id,
+        author_name: displayName(),
+        image_data: input.dataUrl,
+        taken_on: input.takenOn || '',
+        caption: input.caption || '',
+        created_at: new Date().toISOString(),
+      });
+      demoWrite(data);
+      return true;
+    },
+
+    deleteMemory: async function (id) {
+      var data = demoRead();
+      var before = data.secret.memories.length;
+      data.secret.memories = data.secret.memories.filter(function (m) { return m.id !== id; });
+      if (data.secret.memories.length === before) return false;
+      demoWrite(data);
+      return true;
+    },
+
+    /* ── 프로젝트 · 연습실 ── */
+
+    listProjects: async function () {
+      var data = demoRead();
+      return data.secret.projects.map(function (p) {
+        return {
+          id: p.id,
+          title: p.title,
+          category: p.category || '',
+          period_start: p.period_start || '',
+          period_end: p.period_end || '',
+          is_done: !!p.is_done,
+          created_by: p.created_by || '',
+          created_at: p.created_at,
+          updated_at: p.updated_at || p.created_at,
+        };
+      });
+    },
+
+    createProject: async function (input) {
+      if (!state.session || !state.session.user) throw new Error('로그인이 필요해요.');
+      var data = demoRead();
+      var now = new Date().toISOString();
+      data.secret.projects.push({
+        id: newId(),
+        title: input.title,
+        category: input.category || '',
+        period_start: input.periodStart || '',
+        period_end: input.periodEnd || '',
+        is_done: false,
+        created_by: state.session.user.id,
+        created_at: now,
+        updated_at: now,
+      });
+      demoWrite(data);
+      return true;
+    },
+
+    setProjectDone: async function (id, isDone) {
+      var data = demoRead();
+      for (var i = 0; i < data.secret.projects.length; i += 1) {
+        if (data.secret.projects[i].id === id) {
+          data.secret.projects[i].is_done = !!isDone;
+          data.secret.projects[i].updated_at = new Date().toISOString();
+          demoWrite(data);
+          return true;
+        }
+      }
+      return false;
+    },
+
+    deleteProject: async function (id) {
+      var data = demoRead();
+      var before = data.secret.projects.length;
+      data.secret.projects = data.secret.projects.filter(function (p) { return p.id !== id; });
+      if (data.secret.projects.length === before) return false;
+      demoWrite(data);
+      return true;
+    },
+
+    listPracticeLinks: async function () {
+      var data = demoRead();
+      return data.secret.links.slice().sort(function (a, b) {
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      }).map(function (l) {
+        return { id: l.id, title: l.title, url: l.url, created_at: l.created_at };
+      });
+    },
+
+    createPracticeLink: async function (input) {
+      if (!state.session || !state.session.user) throw new Error('로그인이 필요해요.');
+      var data = demoRead();
+      data.secret.links.push({
+        id: newId(),
+        title: input.title,
+        url: input.url,
+        created_by: state.session.user.id,
+        created_at: new Date().toISOString(),
+      });
+      demoWrite(data);
+      return true;
+    },
+
+    deletePracticeLink: async function (id) {
+      var data = demoRead();
+      var before = data.secret.links.length;
+      data.secret.links = data.secret.links.filter(function (l) { return l.id !== id; });
+      if (data.secret.links.length === before) return false;
       demoWrite(data);
       return true;
     },
@@ -609,6 +776,186 @@
         .single();
       if (res.error) throw res.error;
       return true;
+    },
+
+    /* ── 추억 앨범 ── */
+
+    listMemories: async function () {
+      var sb = requireClient();
+      var res = await sb
+        .from('lovely_memories')
+        .select('id, author_id, author_name, storage_path, taken_on, caption, created_at')
+        .order('taken_on', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (res.error) throw res.error;
+
+      var rows = res.data || [];
+      var paths = [];
+      for (var i = 0; i < rows.length; i += 1) {
+        if (rows[i].storage_path) paths.push(rows[i].storage_path);
+      }
+
+      var urls = {};
+      if (paths.length) {
+        var signed = await sb.storage.from(IMAGE_BUCKET).createSignedUrls(paths, 3600);
+        if (signed.error) throw signed.error;
+        var list = signed.data || [];
+        for (var j = 0; j < list.length; j += 1) {
+          if (list[j] && list[j].path && list[j].signedUrl) urls[list[j].path] = list[j].signedUrl;
+        }
+      }
+
+      return rows.map(function (row) {
+        return {
+          id: row.id,
+          author_id: row.author_id,
+          author_name: row.author_name,
+          storage_path: row.storage_path || '',
+          src: row.storage_path ? (urls[row.storage_path] || '') : '',
+          taken_on: row.taken_on || '',
+          caption: row.caption || '',
+          created_at: row.created_at,
+        };
+      });
+    },
+
+    createMemory: async function (input) {
+      var sb = requireClient();
+      if (!state.session || !state.session.user) throw new Error('로그인이 필요해요.');
+      if (!input.blob) throw new Error('사진을 준비하지 못했어요.');
+      var user = state.session.user;
+      var path = user.id + '/' + newId() + '.' + extensionFor(input.blob.type);
+
+      var upload = await sb.storage.from(IMAGE_BUCKET).upload(path, input.blob, {
+        contentType: input.blob.type || 'image/jpeg',
+        upsert: false,
+      });
+      if (upload.error) throw upload.error;
+
+      var ins = await sb
+        .from('lovely_memories')
+        .insert({
+          author_id: user.id,
+          author_name: displayName(),
+          storage_path: path,
+          taken_on: input.takenOn || null,
+          caption: input.caption || '',
+        })
+        .select('id')
+        .single();
+
+      if (ins.error) {
+        try { await sb.storage.from(IMAGE_BUCKET).remove([path]); } catch (e) { /* 무시 */ }
+        throw ins.error;
+      }
+      return ins.data;
+    },
+
+    deleteMemory: async function (id, storagePath) {
+      var sb = requireClient();
+      var res = await sb
+        .from('lovely_memories')
+        .delete()
+        .eq('id', id)
+        .select('id');
+      if (res.error) throw res.error;
+      var ok = Array.isArray(res.data) && res.data.length > 0;
+      if (ok && storagePath) {
+        try { await sb.storage.from(IMAGE_BUCKET).remove([storagePath]); } catch (e) { /* 무시 */ }
+      }
+      return ok;
+    },
+
+    /* ── 프로젝트 · 연습실 ── */
+
+    listProjects: async function () {
+      var sb = requireClient();
+      var res = await sb
+        .from('lovely_projects')
+        .select('id, title, category, period_start, period_end, is_done, created_by, created_at, updated_at')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (res.error) throw res.error;
+      return res.data || [];
+    },
+
+    createProject: async function (input) {
+      var sb = requireClient();
+      if (!state.session || !state.session.user) throw new Error('로그인이 필요해요.');
+      var res = await sb
+        .from('lovely_projects')
+        .insert({
+          title: input.title,
+          category: input.category || '',
+          period_start: input.periodStart || null,
+          period_end: input.periodEnd || null,
+          created_by: state.session.user.id,
+        })
+        .select('id')
+        .single();
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    setProjectDone: async function (id, isDone) {
+      var sb = requireClient();
+      var res = await sb
+        .from('lovely_projects')
+        .update({ is_done: !!isDone, updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .select('id');
+      if (res.error) throw res.error;
+      return Array.isArray(res.data) && res.data.length > 0;
+    },
+
+    deleteProject: async function (id) {
+      var sb = requireClient();
+      var res = await sb
+        .from('lovely_projects')
+        .delete()
+        .eq('id', id)
+        .select('id');
+      if (res.error) throw res.error;
+      return Array.isArray(res.data) && res.data.length > 0;
+    },
+
+    listPracticeLinks: async function () {
+      var sb = requireClient();
+      var res = await sb
+        .from('lovely_practice_links')
+        .select('id, title, url, created_at')
+        .order('created_at', { ascending: false })
+        .limit(200);
+      if (res.error) throw res.error;
+      return res.data || [];
+    },
+
+    createPracticeLink: async function (input) {
+      var sb = requireClient();
+      if (!state.session || !state.session.user) throw new Error('로그인이 필요해요.');
+      var res = await sb
+        .from('lovely_practice_links')
+        .insert({
+          title: input.title,
+          url: input.url,
+          created_by: state.session.user.id,
+        })
+        .select('id')
+        .single();
+      if (res.error) throw res.error;
+      return res.data;
+    },
+
+    deletePracticeLink: async function (id) {
+      var sb = requireClient();
+      var res = await sb
+        .from('lovely_practice_links')
+        .delete()
+        .eq('id', id)
+        .select('id');
+      if (res.error) throw res.error;
+      return Array.isArray(res.data) && res.data.length > 0;
     },
   };
 
@@ -1134,6 +1481,7 @@
     $('secret-lock').hidden = true;
     $('secret-content').hidden = false;
     $('secret-who').textContent = displayName() + '님으로 로그인했어요';
+    switchSubtab(state.subtab);
     loadSecret();
   }
 
@@ -1147,6 +1495,11 @@
       renderSecret();
       renderDday();
       setStatus($('secret-status'), '');
+      if (state.subtab === 'album') loadMemories();
+      if (state.subtab === 'projects') {
+        loadProjects();
+        loadLinks();
+      }
     } catch (err) {
       setStatus($('secret-status'), friendlyError(err), true);
     }
@@ -1373,6 +1726,685 @@
     }
   }
 
+  /* ───────────── 비밀 공간 · 서브 탭 ───────────── */
+
+  var SUBTABS = ['feed', 'album', 'projects'];
+
+  function switchSubtab(name) {
+    var tab = SUBTABS.indexOf(name) === -1 ? 'feed' : name;
+    state.subtab = tab;
+
+    for (var i = 0; i < SUBTABS.length; i += 1) {
+      var key = SUBTABS[i];
+      var btn = $('subtab-' + key);
+      var panel = $('subpanel-' + key);
+      var active = key === tab;
+      if (btn) {
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+      if (panel) panel.hidden = !active;
+    }
+
+    if (!state.session) return;
+    if (tab === 'album') loadMemories();
+    if (tab === 'projects') {
+      loadProjects();
+      loadLinks();
+    }
+  }
+
+  /* ───────────── 사진 준비 도우미 ───────────── */
+
+  function todayValue() {
+    var now = new Date();
+    var month = ('0' + (now.getMonth() + 1)).slice(-2);
+    var day = ('0' + now.getDate()).slice(-2);
+    return now.getFullYear() + '-' + month + '-' + day;
+  }
+
+  function formatShortDate(value) {
+    var d = toDate(value);
+    if (!d) return '';
+    var month = ('0' + (d.getMonth() + 1)).slice(-2);
+    var day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '.' + month + '.' + day + '.';
+  }
+
+  function formatPeriod(start, end) {
+    var s = formatShortDate(start);
+    var e = formatShortDate(end);
+    if (s && e) return s + ' ~ ' + e;
+    if (s) return s + ' ~';
+    if (e) return '~ ' + e;
+    return '기간 미정';
+  }
+
+  function extensionFor(type) {
+    var mime = String(type || '').toLowerCase();
+    if (mime === 'image/png') return 'png';
+    if (mime === 'image/webp') return 'webp';
+    if (mime === 'image/gif') return 'gif';
+    return 'jpg';
+  }
+
+  function safeImageSrc(src) {
+    var text = String(src || '').trim();
+    if (/^data:image\//i.test(text)) return text;
+    if (/^https:\/\//i.test(text) || /^http:\/\//i.test(text)) return text;
+    return '';
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(new Error('사진을 읽지 못했어요.')); };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function readImageFile(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { resolve({ img: img, url: url }); };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('이 사진은 브라우저에서 열 수 없어요. JPG나 PNG로 바꿔서 올려 주세요.'));
+      };
+      img.src = url;
+    });
+  }
+
+  function canvasToBlob(canvas, type, quality) {
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (blob) {
+        if (blob) resolve(blob);
+        else reject(new Error('사진을 변환하지 못했어요.'));
+      }, type, quality);
+    });
+  }
+
+  async function compressImage(file, maxEdge, quality) {
+    var loaded = await readImageFile(file);
+    var img = loaded.img;
+    var width = img.naturalWidth || img.width;
+    var height = img.naturalHeight || img.height;
+    if (!width || !height) {
+      URL.revokeObjectURL(loaded.url);
+      throw new Error('사진 크기를 알 수 없어요.');
+    }
+
+    var scale = Math.min(1, maxEdge / Math.max(width, height));
+    var outWidth = Math.max(1, Math.round(width * scale));
+    var outHeight = Math.max(1, Math.round(height * scale));
+
+    var canvas = document.createElement('canvas');
+    canvas.width = outWidth;
+    canvas.height = outHeight;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) {
+      URL.revokeObjectURL(loaded.url);
+      throw new Error('이 브라우저에서는 사진을 줄일 수 없어요.');
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outWidth, outHeight);
+    ctx.drawImage(img, 0, 0, outWidth, outHeight);
+    URL.revokeObjectURL(loaded.url);
+
+    var blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+    return { blob: blob, width: outWidth, height: outHeight };
+  }
+
+  /* ───────────── 추억 앨범 ───────────── */
+
+  function updateMemoryCounter() {
+    var el = $('memory-caption');
+    if (!el) return;
+    $('memory-counter').textContent = el.value.length + ' / ' + MAX_CAPTION;
+  }
+
+  function clearMemoryPreview() {
+    state.pendingImage = null;
+    var preview = $('memory-preview');
+    if (preview) preview.hidden = true;
+    var img = $('memory-preview-img');
+    if (img) img.removeAttribute('src');
+  }
+
+  function resetMemoryForm() {
+    clearMemoryPreview();
+    var fileInput = $('memory-file');
+    if (fileInput) fileInput.value = '';
+    var caption = $('memory-caption');
+    if (caption) caption.value = '';
+    var date = $('memory-date');
+    if (date) date.value = todayValue();
+    updateMemoryCounter();
+    clearError($('memory-error'));
+  }
+
+  async function handleMemoryFile() {
+    var fileInput = $('memory-file');
+    var errorEl = $('memory-error');
+    clearError(errorEl);
+    clearMemoryPreview();
+
+    var file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+
+    if (!/^image\//i.test(file.type || '')) {
+      showError(errorEl, '이미지 파일만 올릴 수 있어요. (JPG · PNG 등)');
+      fileInput.value = '';
+      return;
+    }
+    if (file.size > IMAGE_INPUT_LIMIT) {
+      showError(errorEl, '사진은 15MB까지 올릴 수 있어요. 더 작은 사진을 골라 주세요.');
+      fileInput.value = '';
+      return;
+    }
+
+    setStatus($('memory-status'), '사진을 준비하는 중…');
+    try {
+      var maxEdge = state.usingDemo ? DEMO_IMAGE_MAX_EDGE : IMAGE_MAX_EDGE;
+      var quality = state.usingDemo ? DEMO_IMAGE_QUALITY : IMAGE_QUALITY;
+      var made = await compressImage(file, maxEdge, quality);
+      var dataUrl = await blobToDataUrl(made.blob);
+      if (!dataUrl || dataUrl.indexOf('data:image/') !== 0) {
+        throw new Error('사진을 준비하지 못했어요.');
+      }
+      state.pendingImage = { blob: made.blob, dataUrl: dataUrl };
+      $('memory-preview-img').src = dataUrl;
+      $('memory-preview').hidden = false;
+      setStatus($('memory-status'), '');
+    } catch (err) {
+      clearMemoryPreview();
+      fileInput.value = '';
+      showError(errorEl, friendlyError(err));
+      setStatus($('memory-status'), '');
+    }
+  }
+
+  async function submitMemory(form) {
+    if (!state.session) return;
+    var errorEl = $('memory-error');
+
+    if (!state.pendingImage) {
+      showError(errorEl, '올릴 사진을 먼저 골라 주세요.');
+      $('memory-file').focus();
+      return;
+    }
+
+    var caption = $('memory-caption').value.trim();
+    var takenOn = $('memory-date').value || '';
+    if (caption.length > MAX_CAPTION) {
+      showError(errorEl, '한 줄 기록은 ' + MAX_CAPTION + '자까지 쓸 수 있어요.');
+      return;
+    }
+    clearError(errorEl);
+
+    var button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    setStatus($('memory-status'), '사진을 담는 중…');
+    try {
+      if (state.usingDemo) {
+        await api().createMemory({ dataUrl: state.pendingImage.dataUrl, takenOn: takenOn, caption: caption });
+      } else {
+        await api().createMemory({ blob: state.pendingImage.blob, takenOn: takenOn, caption: caption });
+      }
+      toast('앨범에 한 장 담았어요 ♥');
+      resetMemoryForm();
+      setStatus($('memory-status'), '');
+      await loadMemories();
+    } catch (err) {
+      showError(errorEl, friendlyError(err));
+      setStatus($('memory-status'), '');
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function loadMemories() {
+    if (!state.session || state.loadingMemories) return;
+    state.loadingMemories = true;
+    setStatus($('memory-status'), '사진을 불러오는 중…');
+    try {
+      state.secret.memories = await api().listMemories();
+      renderMemories();
+      setStatus($('memory-status'), '');
+    } catch (err) {
+      setStatus($('memory-status'), friendlyError(err), true);
+    } finally {
+      state.loadingMemories = false;
+    }
+  }
+
+  function createMemoryEl(item) {
+    var fragment = $('tpl-memory').content.cloneNode(true);
+    var card = fragment.querySelector('.memory-card');
+    card.setAttribute('data-id', item.id);
+
+    var img = card.querySelector('[data-role="img"]');
+    var src = safeImageSrc(item.src);
+    if (src) img.src = src;
+    img.alt = item.caption ? '추억 사진 — ' + item.caption : '추억 사진';
+
+    var dateEl = card.querySelector('[data-role="date"]');
+    dateEl.textContent = formatShortDate(item.taken_on) || timeAgo(item.created_at);
+
+    var capEl = card.querySelector('[data-role="caption"]');
+    capEl.textContent = item.caption || '';
+    capEl.hidden = !item.caption;
+
+    var by = card.querySelector('[data-role="by"]');
+    by.textContent = item.author_name ? item.author_name + '님이 담음' : '';
+
+    card.querySelector('[data-action="open"]').addEventListener('click', function () {
+      openViewer(item);
+    });
+    card.querySelector('[data-action="delete"]').addEventListener('click', function () {
+      deleteMemoryItem(item);
+    });
+
+    return card;
+  }
+
+  function renderMemories() {
+    var grid = $('memory-grid');
+    clearNode(grid);
+    var items = state.secret.memories || [];
+    for (var i = 0; i < items.length; i += 1) {
+      grid.appendChild(createMemoryEl(items[i]));
+    }
+    $('memory-empty').hidden = items.length > 0;
+    $('memory-count').textContent = items.length ? items.length + '장' : '';
+  }
+
+  function openViewer(item) {
+    var viewer = $('viewer');
+    if (!viewer) return;
+    var src = safeImageSrc(item.src);
+    if (!src) {
+      toast('사진을 불러오지 못했어요. 새로고침해 주세요.');
+      return;
+    }
+    var img = $('viewer-img');
+    img.src = src;
+    img.alt = item.caption ? '추억 사진 — ' + item.caption : '추억 사진';
+    $('viewer-caption').textContent = [formatShortDate(item.taken_on), item.caption]
+      .filter(Boolean)
+      .join(' · ');
+    viewer.showModal();
+  }
+
+  async function deleteMemoryItem(item) {
+    var values = await openModal({
+      title: '사진을 지울까요?',
+      desc: '지운 사진은 되돌릴 수 없어요.',
+      okLabel: '지우기',
+      danger: true,
+    });
+    if (!values) return;
+    try {
+      var ok = await api().deleteMemory(item.id, item.storage_path);
+      if (!ok) {
+        toast('사진을 지우지 못했어요.');
+        return;
+      }
+      toast('사진을 지웠어요.');
+      await loadMemories();
+    } catch (err) {
+      toast(friendlyError(err));
+    }
+  }
+
+  /* ───────────── 프로젝트 · 연습실 ───────────── */
+
+  function sortedProjects(list) {
+    return list.slice().sort(function (a, b) {
+      if (!!a.is_done !== !!b.is_done) return a.is_done ? 1 : -1;
+      var da = a.period_start || '';
+      var db = b.period_start || '';
+      if (da && db && da !== db) return da < db ? -1 : 1;
+      if (da && !db) return -1;
+      if (!da && db) return 1;
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }
+
+  function applyProjectFilter() {
+    var chips = document.querySelectorAll('.chip[data-filter]');
+    for (var i = 0; i < chips.length; i += 1) {
+      var active = chips[i].getAttribute('data-filter') === state.projectFilter;
+      chips[i].classList.toggle('is-active', active);
+      chips[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  function createProjectEl(project) {
+    var fragment = $('tpl-project').content.cloneNode(true);
+    var item = fragment.querySelector('.project-item');
+    item.setAttribute('data-id', project.id);
+    if (project.is_done) item.classList.add('is-done');
+
+    var check = item.querySelector('[data-role="done"]');
+    check.checked = !!project.is_done;
+    check.setAttribute('aria-label', (project.title || '프로젝트') + ' 완료 표시');
+    check.addEventListener('change', function () {
+      toggleProjectDone(project, check);
+    });
+
+    item.querySelector('[data-role="title"]').textContent = project.title || '';
+
+    var cat = item.querySelector('[data-role="category"]');
+    if (project.category) {
+      cat.textContent = project.category;
+      cat.hidden = false;
+    }
+
+    item.querySelector('[data-role="period"]').textContent = formatPeriod(
+      project.period_start,
+      project.period_end
+    );
+
+    item.querySelector('[data-action="delete-project"]').addEventListener('click', function () {
+      deleteProjectItem(project);
+    });
+
+    return item;
+  }
+
+  function updateProjectSummary() {
+    var all = state.secret.projects || [];
+    var done = 0;
+    for (var i = 0; i < all.length; i += 1) {
+      if (all[i].is_done) done += 1;
+    }
+    var total = all.length;
+    var percent = total ? Math.round((done / total) * 100) : 0;
+
+    $('project-summary').textContent = total
+      ? '완료 ' + done + ' / 전체 ' + total + ' · ' + percent + '%'
+      : '';
+    $('project-progress-bar').style.width = percent + '%';
+  }
+
+  function renderProjects() {
+    var all = state.secret.projects || [];
+    updateProjectSummary();
+    var total = all.length;
+
+    var visible = sortedProjects(all).filter(function (p) {
+      if (state.projectFilter === 'todo') return !p.is_done;
+      if (state.projectFilter === 'done') return !!p.is_done;
+      return true;
+    });
+
+    var list = $('project-list');
+    clearNode(list);
+    for (var j = 0; j < visible.length; j += 1) {
+      list.appendChild(createProjectEl(visible[j]));
+    }
+
+    var emptyEl = $('project-empty');
+    if (visible.length) {
+      emptyEl.hidden = true;
+    } else {
+      emptyEl.hidden = false;
+      if (total && state.projectFilter === 'done') emptyEl.textContent = '완료한 프로젝트가 아직 없어요.';
+      else if (total) emptyEl.textContent = '진행 중인 프로젝트가 없어요. 모두 완료했어요 ♥';
+      else emptyEl.textContent = '아직 프로젝트가 없어요. 첫 프로젝트를 추가해 보세요.';
+    }
+
+    applyProjectFilter();
+  }
+
+  async function loadProjects() {
+    if (!state.session || state.loadingProjects) return;
+    state.loadingProjects = true;
+    setStatus($('project-status'), '프로젝트를 불러오는 중…');
+    try {
+      state.secret.projects = await api().listProjects();
+      renderProjects();
+      setStatus($('project-status'), '');
+    } catch (err) {
+      setStatus($('project-status'), friendlyError(err), true);
+    } finally {
+      state.loadingProjects = false;
+    }
+  }
+
+  async function submitProject(form) {
+    var errorEl = $('project-error');
+    var title = $('project-title').value.trim();
+    var category = $('project-category').value.trim();
+    var periodStart = $('project-start').value || '';
+    var periodEnd = $('project-end').value || '';
+
+    if (!title || title.length > MAX_PROJECT_TITLE) {
+      showError(errorEl, '제목을 1~' + MAX_PROJECT_TITLE + '자로 적어 주세요.');
+      $('project-title').focus();
+      return;
+    }
+    if (category.length > MAX_PROJECT_CATEGORY) {
+      showError(errorEl, '분류는 ' + MAX_PROJECT_CATEGORY + '자까지 쓸 수 있어요.');
+      return;
+    }
+    if (periodStart && periodEnd && periodStart > periodEnd) {
+      showError(errorEl, '시작일이 종료일보다 늦어요. 날짜를 확인해 주세요.');
+      return;
+    }
+    clearError(errorEl);
+
+    var button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api().createProject({
+        title: title,
+        category: category,
+        periodStart: periodStart,
+        periodEnd: periodEnd,
+      });
+      $('project-title').value = '';
+      $('project-category').value = '';
+      $('project-start').value = '';
+      $('project-end').value = '';
+      toast('프로젝트를 추가했어요.');
+      await loadProjects();
+    } catch (err) {
+      showError(errorEl, friendlyError(err));
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function toggleProjectDone(project, checkbox) {
+    var next = !!checkbox.checked;
+    var row = checkbox.closest ? checkbox.closest('.project-item') : null;
+    checkbox.disabled = true;
+    try {
+      var ok = await api().setProjectDone(project.id, next);
+      if (!ok) throw new Error('프로젝트 상태를 바꾸지 못했어요.');
+      project.is_done = next;
+      if (state.projectFilter === 'all' && row) {
+        /* 전체 보기에서는 제자리에서 바로 바꿔, 체크한 곳에서 포커스가 떠나지 않게 합니다. */
+        row.classList.toggle('is-done', next);
+        updateProjectSummary();
+      } else {
+        renderProjects();
+      }
+      toast(next ? '완료로 표시했어요 ♥' : '다시 진행 중으로 돌렸어요.');
+    } catch (err) {
+      checkbox.checked = !next;
+      toast(friendlyError(err));
+    } finally {
+      checkbox.disabled = false;
+    }
+  }
+
+  async function deleteProjectItem(project) {
+    var values = await openModal({
+      title: '프로젝트를 지울까요?',
+      desc: '지운 항목은 되돌릴 수 없어요. 영상 링크는 그대로 남아요.',
+      okLabel: '지우기',
+      danger: true,
+    });
+    if (!values) return;
+    try {
+      var ok = await api().deleteProject(project.id);
+      if (!ok) {
+        toast('프로젝트를 지우지 못했어요.');
+        return;
+      }
+      toast('프로젝트를 지웠어요.');
+      await loadProjects();
+    } catch (err) {
+      toast(friendlyError(err));
+    }
+  }
+
+  /* ───────────── 연습 영상 링크 ───────────── */
+
+  /* http/https 주소만 통과시킵니다. javascript:, data: 등은 빈 값이 됩니다. */
+  function normalizeHttpUrl(value) {
+    var text = String(value || '').trim();
+    if (!text) return '';
+    if (!/^[a-zA-Z][a-zA-Z0-9+.\-]*:/.test(text)) text = 'https://' + text;
+    var parsed;
+    try {
+      parsed = new URL(text);
+    } catch (e) {
+      return '';
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    if (!parsed.hostname || parsed.hostname.indexOf('.') === -1) return '';
+    return parsed.href;
+  }
+
+  function hostOf(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./i, '');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function createLinkEl(item) {
+    var fragment = $('tpl-link').content.cloneNode(true);
+    var row = fragment.querySelector('.link-item');
+    row.setAttribute('data-id', item.id);
+
+    var anchor = row.querySelector('[data-role="link"]');
+    var safe = normalizeHttpUrl(item.url);
+    anchor.textContent = item.title || '(제목 없음)';
+    if (safe) {
+      anchor.setAttribute('href', safe);
+    } else {
+      anchor.removeAttribute('href');
+      anchor.setAttribute('title', '주소가 올바르지 않아 열 수 없어요.');
+      row.classList.add('is-broken');
+    }
+
+    row.querySelector('[data-role="host"]').textContent = safe
+      ? hostOf(safe)
+      : '주소 확인 필요';
+
+    row.querySelector('[data-action="delete-link"]').addEventListener('click', function () {
+      deleteLinkItem(item);
+    });
+
+    return row;
+  }
+
+  function renderLinks() {
+    var list = $('link-list');
+    clearNode(list);
+    var items = state.secret.links || [];
+    for (var i = 0; i < items.length; i += 1) {
+      list.appendChild(createLinkEl(items[i]));
+    }
+    $('link-empty').hidden = items.length > 0;
+  }
+
+  async function loadLinks() {
+    if (!state.session || state.loadingLinks) return;
+    state.loadingLinks = true;
+    setStatus($('link-status'), '링크를 불러오는 중…');
+    try {
+      state.secret.links = await api().listPracticeLinks();
+      renderLinks();
+      setStatus($('link-status'), '');
+    } catch (err) {
+      setStatus($('link-status'), friendlyError(err), true);
+    } finally {
+      state.loadingLinks = false;
+    }
+  }
+
+  async function submitLink(form) {
+    var errorEl = $('link-error');
+    var title = $('link-title').value.trim();
+    var rawUrl = $('link-url').value.trim();
+    var url = normalizeHttpUrl(rawUrl);
+
+    if (!title || title.length > MAX_LINK_TITLE) {
+      showError(errorEl, '제목을 1~' + MAX_LINK_TITLE + '자로 적어 주세요.');
+      $('link-title').focus();
+      return;
+    }
+    if (!rawUrl) {
+      showError(errorEl, '영상 주소를 넣어 주세요.');
+      $('link-url').focus();
+      return;
+    }
+    if (!url) {
+      showError(errorEl, 'http:// 또는 https:// 주소만 넣을 수 있어요.');
+      $('link-url').focus();
+      return;
+    }
+    if (url.length > MAX_LINK_URL) {
+      showError(errorEl, '주소가 너무 길어요.');
+      return;
+    }
+    clearError(errorEl);
+
+    var button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api().createPracticeLink({ title: title, url: url });
+      $('link-title').value = '';
+      $('link-url').value = '';
+      toast('영상 링크를 추가했어요.');
+      await loadLinks();
+    } catch (err) {
+      showError(errorEl, friendlyError(err));
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function deleteLinkItem(item) {
+    var values = await openModal({
+      title: '링크를 지울까요?',
+      desc: '목록에서만 지워지고 원본 영상은 그대로예요.',
+      okLabel: '지우기',
+      danger: true,
+    });
+    if (!values) return;
+    try {
+      var ok = await api().deletePracticeLink(item.id);
+      if (!ok) {
+        toast('링크를 지우지 못했어요.');
+        return;
+      }
+      toast('링크를 지웠어요.');
+      await loadLinks();
+    } catch (err) {
+      toast(friendlyError(err));
+    }
+  }
+
   /* ───────────── 카운터 ───────────── */
 
   function updatePostCounter() {
@@ -1516,7 +2548,16 @@
       state.session = null;
       state.secret.items = [];
       state.secret.settings = null;
+      state.secret.memories = [];
+      state.secret.projects = [];
+      state.secret.links = [];
+      state.projectFilter = 'all';
       clearNode($('secret-list'));
+      clearNode($('memory-grid'));
+      clearNode($('project-list'));
+      clearNode($('link-list'));
+      resetMemoryForm();
+      switchSubtab('feed');
       showLock();
       toast('로그아웃했어요.');
     });
@@ -1527,6 +2568,57 @@
     });
 
     $('dday-edit').addEventListener('click', editDday);
+
+    /* 비밀 공간 안의 서브 탭 */
+    var subtabButtons = document.querySelectorAll('[data-subtab]');
+    for (var s = 0; s < subtabButtons.length; s += 1) {
+      (function (button) {
+        button.addEventListener('click', function () {
+          switchSubtab(button.getAttribute('data-subtab'));
+        });
+      })(subtabButtons[s]);
+    }
+
+    /* 추억 앨범 */
+    $('memory-file').addEventListener('change', handleMemoryFile);
+    $('memory-clear').addEventListener('click', function () {
+      clearMemoryPreview();
+      $('memory-file').value = '';
+    });
+    $('memory-caption').addEventListener('input', updateMemoryCounter);
+    $('memory-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      submitMemory(event.currentTarget);
+    });
+
+    /* 프로젝트 · 연습실 */
+    $('project-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      submitProject(event.currentTarget);
+    });
+
+    var chips = document.querySelectorAll('.chip[data-filter]');
+    for (var c = 0; c < chips.length; c += 1) {
+      (function (chip) {
+        chip.addEventListener('click', function () {
+          state.projectFilter = chip.getAttribute('data-filter') || 'all';
+          renderProjects();
+        });
+      })(chips[c]);
+    }
+
+    $('link-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      submitLink(event.currentTarget);
+    });
+
+    /* 사진 크게 보기 */
+    $('viewer-close').addEventListener('click', function () {
+      $('viewer').close();
+    });
+    $('viewer').addEventListener('click', function (event) {
+      if (event.target === $('viewer')) $('viewer').close();
+    });
 
     $('demo-banner').addEventListener('click', function () {
       if (!state.usingDemo) return;
@@ -1599,6 +2691,8 @@
     applyTheme(currentTheme());
     updatePostCounter();
     updateSecretCounter();
+    updateMemoryCounter();
+    if (!$('memory-date').value) $('memory-date').value = todayValue();
 
     if (SITE.title) {
       document.title = SITE.title;

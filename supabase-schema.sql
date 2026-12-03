@@ -9,7 +9,9 @@
 --   2. 공개 게시판  lovely_posts / lovely_comments / lovely_likes
 --   3. 공개 게시판 RPC (비밀번호 확인·좋아요 포함)
 --   4. 비밀 공간    lovely_allowed_users / lovely_secret_posts / lovely_settings
+--   4-2. 추억 앨범 · 프로젝트 · 연습 링크 테이블
 --   5. 비밀 공간 RLS (초대된 두 사람만)
+--   5-2. 추억 앨범 사진 Storage 버킷과 정책
 --   6. 권한 정리
 -- =========================================================
 
@@ -380,6 +382,61 @@ values (1, '우리의 첫날')
 on conflict (id) do nothing;
 
 -- ─────────────────────────────────────────────
+-- 4-2. 비밀 공간 · 추억 앨범 / 프로젝트 · 연습실
+--      · 사진 파일은 Storage 버킷 lovely-memories(비공개)에 두고,
+--        테이블에는 파일 경로만 저장합니다.
+--      · 프로젝트와 연습 링크는 두 사람이 함께 고칩니다(체크·추가·삭제).
+-- ─────────────────────────────────────────────
+create table if not exists public.lovely_memories (
+  id           uuid primary key default gen_random_uuid(),
+  author_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  author_name  text not null default '',
+  storage_path text not null check (char_length(storage_path) between 1 and 300),
+  taken_on     date,
+  caption      text not null default '' check (char_length(caption) <= 200),
+  created_at   timestamptz not null default now()
+);
+
+create index if not exists lovely_memories_taken_idx
+  on public.lovely_memories (taken_on desc nulls last, created_at desc);
+
+create table if not exists public.lovely_projects (
+  id           uuid primary key default gen_random_uuid(),
+  title        text not null check (char_length(title) between 1 and 80),
+  category     text not null default '' check (char_length(category) <= 20),
+  period_start date,
+  period_end   date,
+  is_done      boolean not null default false,
+  created_by   uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  constraint lovely_projects_period_check
+    check (period_start is null or period_end is null or period_start <= period_end)
+);
+
+create index if not exists lovely_projects_created_idx
+  on public.lovely_projects (created_at desc);
+
+drop trigger if exists lovely_projects_touch on public.lovely_projects;
+create trigger lovely_projects_touch
+  before update on public.lovely_projects
+  for each row execute function public.lovely_touch_updated_at();
+
+create table if not exists public.lovely_practice_links (
+  id         uuid primary key default gen_random_uuid(),
+  title      text not null check (char_length(title) between 1 and 80),
+  url        text not null check (
+               char_length(url) between 8 and 500
+               and (url like 'http://%' or url like 'https://%')
+             ),
+  created_by uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists lovely_practice_links_created_idx
+  on public.lovely_practice_links (created_at desc);
+
+-- ─────────────────────────────────────────────
 -- 5. 비밀 공간 RLS
 --    auth.jwt()의 이메일이 lovely_allowed_users에 있을 때만 허용
 -- ─────────────────────────────────────────────
@@ -482,6 +539,147 @@ alter table public.lovely_posts enable row level security;
 alter table public.lovely_comments enable row level security;
 alter table public.lovely_likes enable row level security;
 
+-- 추억 앨범 · 프로젝트 · 연습 링크: 초대된 두 사람이 함께 읽고 씁니다.
+alter table public.lovely_memories enable row level security;
+alter table public.lovely_projects enable row level security;
+alter table public.lovely_practice_links enable row level security;
+
+drop policy if exists "lovely_memories_read" on public.lovely_memories;
+create policy "lovely_memories_read"
+  on public.lovely_memories
+  for select
+  to authenticated
+  using ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_memories_insert" on public.lovely_memories;
+create policy "lovely_memories_insert"
+  on public.lovely_memories
+  for insert
+  to authenticated
+  with check (
+    (select public.lovely_is_allowed())
+    and author_id = auth.uid()
+  );
+
+drop policy if exists "lovely_memories_update" on public.lovely_memories;
+create policy "lovely_memories_update"
+  on public.lovely_memories
+  for update
+  to authenticated
+  using ((select public.lovely_is_allowed()))
+  with check ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_memories_delete" on public.lovely_memories;
+create policy "lovely_memories_delete"
+  on public.lovely_memories
+  for delete
+  to authenticated
+  using ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_projects_read" on public.lovely_projects;
+create policy "lovely_projects_read"
+  on public.lovely_projects
+  for select
+  to authenticated
+  using ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_projects_insert" on public.lovely_projects;
+create policy "lovely_projects_insert"
+  on public.lovely_projects
+  for insert
+  to authenticated
+  with check (
+    (select public.lovely_is_allowed())
+    and created_by = auth.uid()
+  );
+
+drop policy if exists "lovely_projects_update" on public.lovely_projects;
+create policy "lovely_projects_update"
+  on public.lovely_projects
+  for update
+  to authenticated
+  using ((select public.lovely_is_allowed()))
+  with check ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_projects_delete" on public.lovely_projects;
+create policy "lovely_projects_delete"
+  on public.lovely_projects
+  for delete
+  to authenticated
+  using ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_links_read" on public.lovely_practice_links;
+create policy "lovely_links_read"
+  on public.lovely_practice_links
+  for select
+  to authenticated
+  using ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_links_insert" on public.lovely_practice_links;
+create policy "lovely_links_insert"
+  on public.lovely_practice_links
+  for insert
+  to authenticated
+  with check (
+    (select public.lovely_is_allowed())
+    and created_by = auth.uid()
+  );
+
+drop policy if exists "lovely_links_update" on public.lovely_practice_links;
+create policy "lovely_links_update"
+  on public.lovely_practice_links
+  for update
+  to authenticated
+  using ((select public.lovely_is_allowed()))
+  with check ((select public.lovely_is_allowed()));
+
+drop policy if exists "lovely_links_delete" on public.lovely_practice_links;
+create policy "lovely_links_delete"
+  on public.lovely_practice_links
+  for delete
+  to authenticated
+  using ((select public.lovely_is_allowed()));
+
+-- ─────────────────────────────────────────────
+-- 5-2. 추억 앨범 사진 저장소 (Supabase Storage)
+--      버킷은 비공개이고, 파일 경로는 <로그인 사용자 id>/<파일명>입니다.
+--      앱은 매번 1시간짜리 서명 URL을 만들어 화면에 보여 줍니다.
+-- ─────────────────────────────────────────────
+insert into storage.buckets (id, name, public)
+values ('lovely-memories', 'lovely-memories', false)
+on conflict (id) do update set public = false;
+
+drop policy if exists "lovely_memories_storage_read" on storage.objects;
+create policy "lovely_memories_storage_read"
+  on storage.objects
+  for select
+  to authenticated
+  using (
+    bucket_id = 'lovely-memories'
+    and (select public.lovely_is_allowed())
+  );
+
+drop policy if exists "lovely_memories_storage_insert" on storage.objects;
+create policy "lovely_memories_storage_insert"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (
+    bucket_id = 'lovely-memories'
+    and (select public.lovely_is_allowed())
+    and auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+drop policy if exists "lovely_memories_storage_delete" on storage.objects;
+create policy "lovely_memories_storage_delete"
+  on storage.objects
+  for delete
+  to authenticated
+  using (
+    bucket_id = 'lovely-memories'
+    and (select public.lovely_is_allowed())
+  );
+
 -- ─────────────────────────────────────────────
 -- 6. 권한 정리
 --    공개 게시판은 RPC로만, 비밀 공간은 로그인 사용자만.
@@ -493,6 +691,13 @@ revoke all on table public.lovely_allowed_users from anon, authenticated;
 
 grant select, insert, update, delete on table public.lovely_secret_posts to authenticated;
 grant select, insert, update on table public.lovely_settings to authenticated;
+grant select, insert, update, delete on table public.lovely_memories to authenticated;
+grant select, insert, update, delete on table public.lovely_projects to authenticated;
+grant select, insert, update, delete on table public.lovely_practice_links to authenticated;
+
+revoke all on table public.lovely_memories from anon;
+revoke all on table public.lovely_projects from anon;
+revoke all on table public.lovely_practice_links from anon;
 
 revoke all on function public.lovely_create_post(text, text, text) from public;
 revoke all on function public.lovely_update_post(uuid, text, text, text) from public;
