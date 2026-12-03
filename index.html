@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>러블리</title>
+  <meta name="description" content="러블리 — 우리만의 작은 공간. 누구나 마음을 남기는 소통 공간과 둘만의 비밀 공간.">
+  <meta name="theme-color" content="#fdf7f4">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%92%97%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+  <script>
+    /* 첫 화면이 그려지기 전에 테마를 정해 깜빡임을 막습니다. */
+    (function () {
+      try {
+        var saved = localStorage.getItem('lovely.theme');
+        var theme = (saved === 'light' || saved === 'dark')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) { /* 저장소를 쓸 수 없으면 기본 테마로 둡니다. */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 바로가기</a>
+
+  <p id="demo-banner" class="banner" hidden>
+    <span class="banner-dot" aria-hidden="true">♥</span>
+    <span id="demo-message">지금은 <strong>미리보기(데모) 모드</strong>예요. <code>config.js</code>에 Supabase 주소와 키를 넣으면 실제 서비스로 연결됩니다.</span>
+    <button id="demo-reset" class="banner-reset" type="button">데모 비우기</button>
+  </p>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">♥</span>
+        <div class="brand-text">
+          <h1 class="brand-title">러블리</h1>
+          <p class="brand-tagline">우리만의 작은 공간</p>
+        </div>
+      </div>
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="다크 모드 켜기" title="테마 바꾸기">☾</button>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="러블리 공간">
+      <button id="tab-talk" class="tab is-active" role="tab" aria-selected="true" aria-controls="panel-talk" data-tab="talk" type="button">
+        <span class="tab-emoji" aria-hidden="true">💬</span><span>소통 공간</span>
+      </button>
+      <button id="tab-secret" class="tab" role="tab" aria-selected="false" aria-controls="panel-secret" data-tab="secret" type="button">
+        <span class="tab-emoji" aria-hidden="true">🔒</span><span>비밀 공간</span>
+      </button>
+    </nav>
+  </header>
+
+  <main id="main" class="main">
+    <!-- ───────────── 탭 1 · 소통 공간 ───────────── -->
+    <section id="panel-talk" class="panel" role="tabpanel" aria-labelledby="tab-talk" tabindex="0">
+      <div class="hero">
+        <p class="hero-eyebrow">누구나 마음을 남길 수 있는 곳</p>
+        <h2 class="hero-title">오늘의 마음을<br>가볍게 적어 보세요</h2>
+        <p class="hero-desc">닉네임만 있으면 돼요. 쓴 글은 숫자 4자리 비밀번호로 직접 고치고 지울 수 있어요.</p>
+      </div>
+
+      <article class="card compose">
+        <h3 class="card-title"><span aria-hidden="true">💬</span> 새 글 쓰기</h3>
+        <form id="post-form" class="form" novalidate>
+          <div class="field-row">
+            <label class="field">
+              <span class="field-label">닉네임</span>
+              <input id="post-nickname" name="nickname" type="text" maxlength="20" required
+                     autocomplete="nickname" placeholder="예: 하늘" aria-describedby="post-nickname-hint">
+              <span id="post-nickname-hint" class="field-hint">1~20자</span>
+            </label>
+            <label class="field field-pw">
+              <span class="field-label">비밀번호</span>
+              <input id="post-password" name="password" type="password" inputmode="numeric"
+                     pattern="[0-9]{4}" maxlength="4" required autocomplete="new-password"
+                     placeholder="숫자 4자리">
+              <span class="field-hint">수정·삭제할 때 써요</span>
+            </label>
+          </div>
+          <label class="field">
+            <span class="field-label">내용</span>
+            <textarea id="post-content" name="content" rows="4" maxlength="2000" required
+                      placeholder="따뜻한 말 한마디를 남겨 주세요"></textarea>
+          </label>
+          <div class="form-foot">
+            <span class="counter" id="post-counter">0 / 2000</span>
+            <button class="btn btn-primary" type="submit">마음 남기기</button>
+          </div>
+          <p id="post-error" class="form-error" role="alert" hidden></p>
+        </form>
+      </article>
+
+      <div class="feed-head">
+        <h3 class="feed-title"><span aria-hidden="true">💌</span> 모두의 이야기</h3>
+        <button id="refresh-talk" class="btn btn-ghost btn-sm" type="button">새로고침</button>
+      </div>
+      <p id="talk-status" class="status" role="status" hidden></p>
+      <div id="post-list" class="post-list" aria-live="polite"></div>
+      <p id="talk-empty" class="empty" hidden>아직 글이 없어요. 첫 마음을 남겨 보세요.</p>
+      <button id="load-more" class="btn btn-ghost load-more" type="button" hidden>이야기 더 보기</button>
+    </section>
+
+    <!-- ───────────── 탭 2 · 비밀 공간 ───────────── -->
+    <section id="panel-secret" class="panel" role="tabpanel" aria-labelledby="tab-secret" tabindex="0" hidden>
+      <div id="secret-lock" class="lock card">
+        <div class="lock-icon" aria-hidden="true">🔒</div>
+        <h2 class="lock-title">비밀 공간</h2>
+        <p class="lock-desc">초대된 두 사람만 들어올 수 있는 공간이에요. 로그인하면 우리만의 기록과 기념일이 보여요.</p>
+        <p id="demo-login-note" class="note" hidden>
+          미리보기 모드에서는 아무 이메일과 4자리 이상 비밀번호로 들어올 수 있어요. 입력한 내용은 이 브라우저에만 저장돼요.
+        </p>
+        <form id="login-form" class="form" novalidate>
+          <label class="field">
+            <span class="field-label">이메일</span>
+            <input id="login-email" name="email" type="email" required autocomplete="username"
+                   placeholder="you@example.com" inputmode="email">
+          </label>
+          <label class="field">
+            <span class="field-label">비밀번호</span>
+            <input id="login-password" name="password" type="password" required minlength="4"
+                   autocomplete="current-password" placeholder="••••••••">
+          </label>
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button class="btn btn-primary btn-block" type="submit">비밀 공간 열기</button>
+        </form>
+        <p class="fineprint">계정은 사이트 관리자가 Supabase에서 직접 만들어요.</p>
+      </div>
+
+      <div id="secret-content" hidden>
+        <div class="secret-topline">
+          <p class="who" id="secret-who"></p>
+          <button id="logout" class="btn btn-ghost btn-sm" type="button">로그아웃</button>
+        </div>
+
+        <section class="dday" aria-labelledby="dday-title">
+          <div class="dday-glow" aria-hidden="true"></div>
+          <div class="dday-main">
+            <p class="dday-eyebrow" id="dday-title">우리의 첫날</p>
+            <p class="dday-number"><span id="dday-days">—</span><span class="dday-unit">일째</span></p>
+            <p class="dday-sub" id="dday-sub">시작일을 설정하면 함께한 날을 세어 드려요.</p>
+          </div>
+          <div class="dday-side">
+            <p class="dday-next-label">다음 기념일</p>
+            <p class="dday-next" id="dday-next">—</p>
+            <button id="dday-edit" class="btn btn-soft btn-sm" type="button">설정</button>
+          </div>
+        </section>
+
+        <article class="card compose">
+          <h3 class="card-title"><span aria-hidden="true">🔒</span> 우리의 기록</h3>
+          <form id="secret-form" class="form" novalidate>
+            <fieldset class="seg" aria-label="글 종류">
+              <legend class="sr-only">글 종류</legend>
+              <label class="seg-item">
+                <input type="radio" name="kind" value="letter" checked>
+                <span><span aria-hidden="true">💌</span> 글</span>
+              </label>
+              <label class="seg-item">
+                <input type="radio" name="kind" value="note">
+                <span><span aria-hidden="true">📝</span> 쪽지</span>
+              </label>
+            </fieldset>
+            <label class="field">
+              <span class="field-label">내용</span>
+              <textarea id="secret-text" name="content" rows="4" maxlength="4000" required
+                        placeholder="여기서만 할 수 있는 이야기를 적어 보세요"></textarea>
+            </label>
+            <div class="form-foot">
+              <span class="counter" id="secret-counter">0 / 4000</span>
+              <button class="btn btn-primary" type="submit">남기기</button>
+            </div>
+            <p id="secret-error" class="form-error" role="alert" hidden></p>
+          </form>
+        </article>
+
+        <div class="feed-head">
+          <h3 class="feed-title"><span aria-hidden="true">🕊️</span> 둘만의 피드</h3>
+        </div>
+        <p id="secret-status" class="status" role="status" hidden></p>
+        <div id="secret-list" class="secret-list" aria-live="polite"></div>
+        <p id="secret-empty" class="empty" hidden>아직 기록이 없어요. 첫 이야기를 남겨 보세요.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p><span aria-hidden="true">♥</span> 러블리 — 마음이 머무는 작은 집</p>
+  </footer>
+
+  <dialog id="modal" class="modal" aria-labelledby="modal-title">
+    <div class="modal-inner">
+      <h2 id="modal-title" class="modal-title"></h2>
+      <p id="modal-desc" class="modal-desc" hidden></p>
+      <div id="modal-fields" class="modal-fields"></div>
+      <p id="modal-error" class="form-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="btn btn-ghost" type="button">취소</button>
+        <button id="modal-ok" class="btn btn-primary" type="button">확인</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- 정적 마크업 템플릿: 사용자 입력은 언제나 textContent로 채웁니다. -->
+  <template id="tpl-post">
+    <article class="post card">
+      <header class="post-head">
+        <div class="avatar" data-role="avatar" aria-hidden="true"></div>
+        <div class="post-meta">
+          <p class="post-nick" data-role="nickname"></p>
+          <p class="post-time" data-role="time"></p>
+        </div>
+        <div class="post-owner">
+          <button class="link-btn" data-action="edit" type="button">수정</button>
+          <button class="link-btn" data-action="delete" type="button">삭제</button>
+        </div>
+      </header>
+      <p class="post-content" data-role="content"></p>
+      <p class="edited" data-role="edited" hidden>수정됨</p>
+      <footer class="post-foot">
+        <button class="heart" data-action="like" type="button" aria-pressed="false" aria-label="좋아요">
+          <span class="heart-icon" aria-hidden="true">♡</span>
+          <span class="heart-count" data-role="likes">0</span>
+        </button>
+        <button class="comment-toggle" data-action="comments" type="button" aria-expanded="false">
+          <span aria-hidden="true">💬</span> <span data-role="comments">0</span>
+        </button>
+      </footer>
+      <section class="comments" data-role="comments-box" hidden>
+        <div class="comment-list" data-role="comment-list"></div>
+        <p class="comment-empty" data-role="comment-empty" hidden>첫 댓글을 남겨 보세요.</p>
+        <form class="comment-form" data-role="comment-form" novalidate>
+          <div class="comment-fields">
+            <input class="inp" data-role="c-nick" type="text" maxlength="20" required
+                   placeholder="닉네임" aria-label="댓글 닉네임">
+            <input class="inp" data-role="c-pw" type="password" inputmode="numeric" pattern="[0-9]{4}"
+                   maxlength="4" required placeholder="비밀번호 4자리" aria-label="댓글 삭제용 비밀번호">
+          </div>
+          <div class="comment-send">
+            <input class="inp" data-role="c-text" type="text" maxlength="500" required
+                   placeholder="댓글 남기기" aria-label="댓글 내용">
+            <button class="btn btn-soft btn-sm" type="submit">등록</button>
+          </div>
+        </form>
+      </section>
+    </article>
+  </template>
+
+  <template id="tpl-comment">
+    <div class="comment">
+      <div class="comment-top">
+        <span class="comment-nick" data-role="nick"></span>
+        <span class="comment-time" data-role="time"></span>
+        <button class="link-btn comment-del" data-action="delete-comment" type="button">삭제</button>
+      </div>
+      <p class="comment-body" data-role="body"></p>
+    </div>
+  </template>
+
+  <template id="tpl-secret">
+    <article class="secret-item">
+      <header class="secret-head">
+        <span class="secret-kind" data-role="kind" aria-hidden="true">💌</span>
+        <span class="secret-author" data-role="author"></span>
+        <span class="secret-time" data-role="time"></span>
+        <span class="secret-owner">
+          <button class="link-btn" data-action="edit" type="button">수정</button>
+          <button class="link-btn" data-action="delete" type="button">삭제</button>
+        </span>
+      </header>
+      <p class="secret-body" data-role="body"></p>
+    </article>
+  </template>
+
+  <script src="config.js"></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
