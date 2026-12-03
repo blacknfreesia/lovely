@@ -1999,7 +1999,12 @@
 
     var img = card.querySelector('[data-role="img"]');
     var src = safeImageSrc(item.src);
-    if (src) img.src = src;
+    if (src) {
+      img.src = src;
+    } else {
+      card.classList.add('is-broken');
+      img.hidden = true;
+    }
     img.alt = item.caption ? '추억 사진 — ' + item.caption : '추억 사진';
 
     var dateEl = card.querySelector('[data-role="date"]');
